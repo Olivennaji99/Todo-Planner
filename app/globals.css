@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f0f9ff; /* sky-50 */
+  --foreground: #000000;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+}
+
+/* App colour tokens: each has a light and a night value.
+   surface = cards, panels, inputs, dialogs · ink = strong dark chips / lines · on-ink = text on ink */
+@theme {
+  --color-surface: #ffffff;
+  --color-ink: #000000;
+  --color-on-ink: #ffffff;
+}
+
+/* ---------- Night mode ----------
+   Components write text as text-black and tints as sky-50…300. In night mode those theme colours
+   are remapped, so every class (text-black/70, bg-sky-50, ring-sky-200, …) flips with no dark: variants. */
+html.dark {
+  color-scheme: dark;
+  --background: #0b1220;
+  --foreground: #e5eefb;
+  --color-surface: #131f33;
+  --color-ink: #dbe7f7;
+  --color-on-ink: #0b1220;
+  --color-black: #e5eefb; /* text */
+  --color-sky-50: #17263d;
+  --color-sky-100: #1b2f4b;
+  --color-sky-200: #24405f;
+  --color-sky-300: #2f5580;
+  --color-sky-600: #38bdf8; /* sky-600 is used for text/links: brighter so it reads on dark */
+  --color-red-50: #3a1418;
+  --color-red-200: #7f1d1d;
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+}html.dark .app-tabs {
+  background-color: #0f1a2c;
+  border-color: #1f3858;
+}
+html.dark .break-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.08) 0 6px,
+    rgba(255, 255, 255, 0.03) 6px 12px
+  );
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  transition: background-color 0.2s;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-sky-500 text-white shadow-sm hover:bg-sky-600;
+  }
+  .btn-soft {
+    @apply bg-sky-100 text-black hover:bg-sky-200;
+  }
+  .btn-ghost {
+    @apply text-black hover:bg-sky-100;
+  }
+  .btn-danger {
+    @apply bg-surface text-red-600 ring-1 ring-red-200 hover:bg-red-50;
+  }
+  .input {
+    @apply w-full rounded-xl border border-sky-200 bg-surface px-3 py-2 text-sm text-black outline-none placeholder:text-black/40 focus:border-sky-500 focus:ring-2 focus:ring-sky-200;
+  }
+  .card {
+    @apply rounded-2xl border border-sky-100 bg-surface shadow-sm;
+  }
+  .label {
+    @apply mb-1 block text-xs font-semibold tracking-wide text-black/60 uppercase;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium;
+  }
+}
+
+.break-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.85) 0 6px,
+    rgba(255, 255, 255, 0.55) 6px 12px
+  );
+}
+
+html.dark .app-header {
+  background-color: #0f2440;
+}
