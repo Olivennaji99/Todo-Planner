@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from "next";
-// Google sign-in is switched off for now. To bring it back, un-comment these SaveBanner lines,
-// <AccountButton /> in components/Nav.tsx, and SHOW_GOOGLE_ACCOUNT in app/settings/page.tsx.
-// import { SaveBanner } from "@/components/AccountButton";
+import { SaveBanner } from "@/components/AccountButton";
 import { InstallBanner } from "@/components/InstallApp";
 import Nav from "@/components/Nav";
 import RepeatEditor from "@/components/RepeatEditor";
 import Scheduler from "@/components/Scheduler";
+import SignInDialog from "@/components/SignInDialog";
 import TaskEditor from "@/components/TaskEditor";
 import { CloudProvider } from "@/lib/cloud";
 import { PlannerProvider } from "@/lib/store";
@@ -38,12 +37,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Nav />
             <main className="mx-auto w-full max-w-6xl flex-1 px-3 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-4 sm:py-5">
               <InstallBanner />
-              {/* <SaveBanner /> */}
+              <SaveBanner />
               {children}
             </main>
             <TaskEditor />
             <RepeatEditor />
             <Scheduler />
+            <SignInDialog />
           </CloudProvider>
         </PlannerProvider>
       </body>

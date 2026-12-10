@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-// import AccountButton from "./AccountButton"; // Google sign-in: switched off for now
+import AccountButton from "./AccountButton";
 import InstallButton from "./InstallApp";
 import ThemeToggle from "./ThemeToggle";
 import { Icon } from "./ui";
@@ -49,7 +49,7 @@ export default function Nav() {
           <div className="flex shrink-0 items-center gap-1">
             <InstallButton />
             <ThemeToggle />
-            {/* <AccountButton /> */}
+            <AccountButton />
           </div>
         </div>
       </header>

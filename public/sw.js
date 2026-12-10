@@ -1,6 +1,6 @@
 // SkyPlan service worker: lets the installed app open without internet, shows notifications,
 // and brings the app forward when one is tapped.
-const CACHE = "skyplan-v2";
+const CACHE = "skyplan-v4";
 const PAGES = ["/", "/week", "/month", "/settings"];
 
 self.addEventListener("install", (event) => {
@@ -27,6 +27,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   // Only this site's own GET requests. Google sign-in and saving go straight to the network.
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // Accounts and saving always go straight to the server
+  if (url.pathname.startsWith("/api/")) return;
 
   // Built files have a unique name per version: serve from cache, fetch once.
   if (url.pathname.startsWith("/_next/static/")) {

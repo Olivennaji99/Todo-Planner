@@ -1,6 +1,6 @@
 "use client";
 import { useRef } from "react";
-import { GoogleLogo, STATUS_TEXT } from "@/components/AccountButton";
+import AccountSection from "@/components/AccountSection";
 import { InstallSteps, useInstall } from "@/components/InstallApp";
 import { useNotificationStatus } from "@/components/NotificationBanner";
 import { SoundList } from "@/components/SoundPicker";
@@ -12,9 +12,6 @@ import { useCloud } from "@/lib/cloud";
 import { usePlanner } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import type { Data } from "@/lib/types";
-
-// Google sign-in is switched off for now: set this to true to show the "Your account" section again.
-const SHOW_GOOGLE_ACCOUNT = false;
 
 export default function SettingsPage() {
   const { data, loaded, updateSettings, replaceAll } = usePlanner();
@@ -37,67 +34,7 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-xl font-extrabold text-black sm:text-2xl">Settings</h1>
 
-      {SHOW_GOOGLE_ACCOUNT && (
-      <section id="account" className="card scroll-mt-20 space-y-3 p-4">
-        <h2 className="font-extrabold text-black">Your account</h2>
-        {!cloud.enabled ? (
-          <p className="rounded-xl bg-sky-50 p-3 text-xs leading-relaxed text-black/70">
-            Google sign-in isn&apos;t switched on for this copy of SkyPlan yet. Whoever runs it needs to add the
-            Firebase keys (see <b>README → Google sign-in</b>). Until then, plans are saved in this browser only.
-          </p>
-        ) : cloud.user === undefined ? (
-          <p className="text-sm text-black/60">Checking…</p>
-        ) : cloud.user ? (
-          <>
-            <div className="flex items-center gap-3">
-              {cloud.user.photo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={cloud.user.photo} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full" />
-              ) : (
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-500 text-white">
-                  <Icon name="user" />
-                </span>
-              )}
-              <div className="min-w-0 flex-1 text-sm text-black">
-                <p className="truncate font-bold">{cloud.user.name || "Signed in"}</p>
-                <p className="truncate text-black/60">{cloud.user.email}</p>
-              </div>
-              <button className="btn btn-soft" onClick={() => void cloud.signOut()}>
-                Sign out
-              </button>
-            </div>
-            <p className="flex items-center gap-2 text-sm text-black">
-              <Icon name="cloud" className="h-4 w-4 text-sky-600" />
-              {STATUS_TEXT[cloud.status]}
-              {cloud.status === "saved" && cloud.lastSaved && (
-                <span className="text-black/50">
-                  · {new Date(cloud.lastSaved).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-                </span>
-              )}
-            </p>
-            <p className="text-xs text-black/60">
-              Your goals, targets, plans and settings are saved to your Google account automatically, and show up
-              on any phone or computer where you sign in. Songs you add as alarms stay on the device you added them
-              on.
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-black">
-              Sign in with Google to save your work. Your plans will be backed up and kept in step on your phone and
-              computer.
-            </p>
-            <button className="btn btn-primary" onClick={() => void cloud.signIn()}>
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-surface">
-                <GoogleLogo />
-              </span>
-              Sign in with Google
-            </button>
-          </>
-        )}
-        {cloud.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">{cloud.error}</p>}
-      </section>
-      )}
+      <AccountSection />
 
       <section id="install" className="card scroll-mt-20 space-y-3 p-4">
         <h2 className="font-extrabold text-black">Install as an app</h2>
@@ -228,7 +165,7 @@ export default function SettingsPage() {
         <p className="text-sm text-black/70">
           {cloud.user
             ? "Plans are saved in this browser and in your Google account. You can also export a backup file."
-            : "Plans are saved in this browser automatically. Export a backup to keep a copy or move them to another device."}
+            : "Plans are saved in this browser automatically. Log in to see them on your other devices, or export a backup."}
         </p>
         <div className="flex flex-wrap gap-2">
           <button

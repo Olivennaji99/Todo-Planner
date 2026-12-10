@@ -98,3 +98,9 @@ body {
 html.dark .app-header {
   background-color: #0f2440;
 }
+
+/* Our password boxes have their own Show / Hide button: hide Edge's built-in eye so they don't overlap */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
