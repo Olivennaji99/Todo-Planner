@@ -64,6 +64,18 @@ export type Settings = {
   alarmSound: string;
   /** sound for short alerts (reminders, breaks, plans without an alarm) */
   alertSound: string;
+  /** HH:MM when unfinished plans are added to the notification box */
+  eveningTime: string;
+};
+
+/** A page in the notepad */
+export type NotePage = {
+  id: string;
+  title: string;
+  /** what's written on it, as HTML from the editor */
+  content: string;
+  createdAt: number;
+  updatedAt: number;
 };
 
 export type Data = {
@@ -71,9 +83,12 @@ export type Data = {
   targets: WeeklyTarget[];
   tasks: Task[];
   settings: Settings;
+  /** notifications (missed plans) marked as read: "taskId|date" */
+  read: string[];
+  notes: NotePage[];
 };
 
-export type EventKind = "remind" | "start" | "break" | "resume" | "finish";
+export type EventKind = "remind" | "start" | "break" | "resume" | "finish" | "evening";
 
 export type PlanEvent = {
   key: string;

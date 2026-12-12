@@ -1,6 +1,6 @@
 import { currentAccount, fail, json, readBody, sameOrigin, tooManyTries, withStore } from "@/lib/server/auth";
 import { getStore } from "@/lib/server/db";
-import { cleanEvents, ownerOf, publicKey, pushReady, removeSub, saveSchedule, subHash, validSub } from "@/lib/server/push";
+import { cleanEvents, ownerOf, publicKey, pushReady, removeSub, saveSchedule, siteBase, subHash, validSub } from "@/lib/server/push";
 
 /** Can this site send alarms while the app is closed? (and the key browsers need to subscribe) */
 export async function GET() {
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const account = await currentAccount(store);
     const owner = account ? `acct:${account.id}` : `dev:${h}`;
     const events = cleanEvents(body.events);
-    await saveSchedule(store, owner, { endpoint: sub.endpoint, keys: sub.keys }, events, new URL(req.url).origin);
+    await saveSchedule(store, owner, { endpoint: sub.endpoint, keys: sub.keys }, events, siteBase(req));
     return json({ ok: true, count: events.length });
   });
 }

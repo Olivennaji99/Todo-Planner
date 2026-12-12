@@ -25,6 +25,19 @@ A Next.js + Tailwind CSS planner with time-blocked 24-hour days, reminders, brea
   Closed-app alarms use the device's notification sound and vibration, stay on screen, and repeat twice a minute
   apart until you tap them or *Stop alarm*. Settings → *Alarms when the app is closed* has on/off and a 1-minute test.
   iPhone/iPad: works from the Home Screen app (iOS 16.4+). Needs Upstash QStash on the server (see below).
+- **Time already taken**: saving a plan over another one (repeats and plans past midnight included) pops up the plan
+  that's in the way, with *Change the time* or *Continue anyway*.
+- **Notification box**: every evening (8 PM, or your own time in Settings → *Evening check-in*) you're told which plans
+  weren't finished. The bell in the top bar lists the last 30 days, 5 per page: open one, mark it (or all) as read, or
+  tap *I did this* to tick it. Read marks sync with your account.
+- **Notepad**: the **Notes** tab is a notebook with as many pages as you like (search, previous / next, delete). Each
+  page has a Word-style toolbar: styles, fonts, sizes, bold / italic / underline / strikethrough, colours, highlights,
+  alignment, bullets, numbers, checklists, quotes, links, undo / redo, and tables (add or delete rows and columns,
+  merge cells, drag column edges). It saves by itself and syncs with your account.
+- **Arrival times**: every toast and phone notification shows the time it came in (and the planned time too if it was
+  late). The bell's *Alarms* list keeps the last 30 days on that device, including ones that came while it was closed.
+- **Toasts**: while SkyPlan is on screen, alerts are toasts inside the app (Sonner). The browser's own notifications are
+  used only when it's closed or behind another tab or app.
 - **Calendar export (.ics)**: Week → Calendar puts your plans, with alarms, on your phone or Google calendar.
 - **Open / close any list**: tap the arrow (or the heading) to fold away a goal's weeks, the weekly targets, the
   day's timeline, plans list, or one plan's details. *Collapse all / Expand all* fold a whole group, and SkyPlan

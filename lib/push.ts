@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { registerServiceWorker } from "./alerts";
 import { addDays, toKey } from "./date";
+import { eveningEvent } from "./missed";
 import { eventsFor, occursOn } from "./plan";
 import type { Task } from "./types";
 
@@ -115,7 +116,7 @@ export async function turnOffPush() {
 }
 
 /** Everything that should ring or pop up over the next week */
-export function upcomingEvents(tasks: Task[], now = Date.now()) {
+export function upcomingEvents(tasks: Task[], evening: string, now = Date.now()) {
   const today = toKey(new Date(now));
   const out: { key: string; at: number; title: string; body: string; alarm: boolean }[] = [];
   for (let i = -1; i <= DAYS_AHEAD; i++) {
@@ -128,27 +129,83 @@ export function upcomingEvents(tasks: Task[], now = Date.now()) {
         out.push({ key: ev.key, at, title: ev.title, body: ev.body, alarm: task.alarm && ev.kind !== "remind" });
       }
     }
+    // the evening "not finished" list; ticking plans done updates or removes it
+    const ev = eveningEvent(tasks, date, evening);
+    if (ev && ev.at.getTime() > now) {
+      out.push({ key: ev.key, at: ev.at.getTime(), title: ev.title, body: ev.body, alarm: false });
+    }
   }
   return out.sort((a, b) => a.at - b.at).slice(0, 400);
 }
 
-/** Sends this device's upcoming reminders to the server. Quietly does nothing if alarms are off. */
-export async function uploadSchedule(tasks: Task[]) {
+/**
+ * Sends this device's upcoming reminders to the server. Quietly does nothing if alarms are off.
+ * `onSend` runs when the reminders are actually on their way.
+ */
+export async function uploadSchedule(tasks: Task[], evening: string, onSend?: () => void) {
   if (!pushSupported() || pushTurnedOff() || Notification.permission !== "granted") return false;
-  if (!(await serverInfo()).ready) return false;
+  // known before asking the server, so leaving during a slow connection can still send
   let sub = await currentSubscription();
+  lastSub = sub;
+  if (!(await serverInfo()).ready) return false;
   if (!sub) {
     // notifications are allowed but this device isn't subscribed yet: do it now
     if ((await turnOnPush()) !== "on") return false;
     sub = await currentSubscription();
     if (!sub) return false;
   }
+  lastSub = sub;
+  onSend?.();
   const res = await fetch("/api/push", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ subscription: sub.toJSON(), events: upcomingEvents(tasks) }),
-  });
+    body: JSON.stringify({ subscription: sub.toJSON(), events: upcomingEvents(tasks, evening) }),
+    // lets it finish if the app is closed meanwhile
+    keepalive: true,
+  }).catch(() => null);
+  if (!res) return sendNow(tasks, evening);
+  await res.text().catch(() => ""); // read the reply, or the browser keeps the connection open
   return res.ok;
+}
+
+let lastSub: PushSubscription | null = null;
+
+/** Sends the soonest reminders at once, small enough for the browser to finish after the app closes (64 KB limit) */
+async function sendNow(tasks: Task[], evening: string): Promise<boolean> {
+  if (!lastSub || pushTurnedOff()) return false;
+  const subscription = lastSub.toJSON();
+  let events = upcomingEvents(tasks, evening);
+  let body = JSON.stringify({ subscription, events });
+  while (new Blob([body]).size > 50_000 && events.length > 1) {
+    events = events.slice(0, Math.floor(events.length * 0.7));
+    body = JSON.stringify({ subscription, events });
+  }
+  const res = await fetch("/api/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    keepalive: true,
+  }).catch(() => null);
+  await res?.text().catch(() => "");
+  return Boolean(res?.ok);
+}
+
+export type PushStatus = {
+  next: { title: string; at: number } | null;
+  last: { title: string; sentAt: number; ok: boolean } | null;
+  receivedAt: number | null;
+};
+
+/** What the server knows about this device's alarms */
+export async function pushStatus(): Promise<PushStatus | null> {
+  const sub = await currentSubscription();
+  if (!sub) return null;
+  const res = await fetch("/api/push/status", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint: sub.endpoint }),
+  }).catch(() => null);
+  return res?.ok ? ((await res.json()) as PushStatus) : null;
 }
 
 export async function sendTestPush(): Promise<string | null> {
@@ -188,7 +245,7 @@ export function usePushState() {
 }
 
 /** Keeps the server's copy of this device's reminders up to date */
-export function usePushSync(tasks: Task[], loaded: boolean, accountId: string | null) {
+export function usePushSync(tasks: Task[], evening: string, loaded: boolean, accountId: string | null) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const bump = () => setTick((n) => n + 1);
@@ -204,9 +261,27 @@ export function usePushSync(tasks: Task[], loaded: boolean, accountId: string | 
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    const id = setTimeout(() => void uploadSchedule(tasks).catch(() => {}), 1500);
-    return () => clearTimeout(id);
-  }, [tasks, loaded, accountId, tick]);
+    let sent = false;
+    const id = setTimeout(() => {
+      void uploadSchedule(tasks, evening, () => (sent = true)).catch(() => {});
+    }, 400);
+    // ready for a quick exit
+    void currentSubscription()
+      .then((sub) => (lastSub ??= sub))
+      .catch(() => {});
+    // the app is being closed or left before the change went out: send it right now
+    const leaving = () => {
+      if (sent || !lastSub || document.visibilityState !== "hidden") return;
+      sent = true;
+      clearTimeout(id);
+      void sendNow(tasks, evening);
+    };
+    document.addEventListener("visibilitychange", leaving);
+    return () => {
+      clearTimeout(id);
+      document.removeEventListener("visibilitychange", leaving);
+    };
+  }, [tasks, evening, loaded, accountId, tick]);
 }
 
 /** Let the push code know notification permission may have changed */

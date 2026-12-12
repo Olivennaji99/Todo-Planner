@@ -1,30 +1,24 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { addDays, toKey } from "@/lib/date";
 import {
   playPattern,
   registerServiceWorker,
   showSystemNotification,
   startAlarm,
-  stopAlarm,
   unlockAudio,
 } from "@/lib/alerts";
+import { arrivalTime, saveClockStyle } from "@/lib/alert-log";
 import { useCloud } from "@/lib/cloud";
+import { eveningEvent } from "@/lib/missed";
 import { eventsFor, occursOn } from "@/lib/plan";
-import { ackPush, usePushSync } from "@/lib/push";
+import { usePushSync } from "@/lib/push";
 import { usePlanner } from "@/lib/store";
-import type { EventKind, PlanEvent } from "@/lib/types";
-import { Icon } from "./ui";
+import type { PlanEvent } from "@/lib/types";
+import { OPEN_NOTIFICATIONS } from "./NotificationBox";
+import { clearSystemNotification, showAlert } from "./Toasts";
 
 const FIRED_KEY = "skyplan-fired-v1";
-
-const KIND_STYLE: Record<EventKind, { label: string; cls: string }> = {
-  remind: { label: "Reminder", cls: "bg-sky-100 text-black" },
-  start: { label: "Start now", cls: "bg-sky-500 text-white" },
-  break: { label: "Break", cls: "bg-surface text-black ring-1 ring-sky-300" },
-  resume: { label: "Back to focus", cls: "bg-sky-500 text-white" },
-  finish: { label: "Finish", cls: "bg-ink text-on-ink" },
-};
 
 function loadFired(): Set<string> {
   try {
@@ -36,25 +30,47 @@ function loadFired(): Set<string> {
 
 /** Watches the clock and fires reminders, break alerts and alarms */
 export default function Scheduler() {
-  const { data, loaded, toggleDone } = usePlanner();
+  const { data, loaded, setTaskDone } = usePlanner();
   const { user } = useCloud();
   // keep the server's copy of upcoming reminders fresh, for alarms while the app is closed
-  usePushSync(data.tasks, loaded, user?.id ?? null);
-  const [alerts, setAlerts] = useState<PlanEvent[]>([]);
+  usePushSync(data.tasks, data.settings.eveningTime, loaded, user?.id ?? null);
   const lastCheck = useRef<number>(0);
   const tasksRef = useRef(data.tasks);
   const settingsRef = useRef(data.settings);
+  const setDoneRef = useRef(setTaskDone);
 
   useEffect(() => {
     tasksRef.current = data.tasks;
     settingsRef.current = data.settings;
-  }, [data.tasks, data.settings]);
+    setDoneRef.current = setTaskDone;
+  }, [data.tasks, data.settings, setTaskDone]);
+
+  useEffect(() => {
+    if (loaded) void saveClockStyle(data.settings.use24h);
+  }, [loaded, data.settings.use24h]);
 
   useEffect(() => {
     void registerServiceWorker();
     const unlock = () => unlockAudio();
     window.addEventListener("pointerdown", unlock, { once: true });
-    return () => window.removeEventListener("pointerdown", unlock);
+    // the "test alarm in 1 minute" arrived while the app is on screen
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type !== "skyplan-push" || !String(e.data.tag).startsWith("test|")) return;
+      if (settingsRef.current.sound) startAlarm("start", 10, settingsRef.current.alarmSound);
+      showAlert({
+        key: e.data.tag,
+        kind: "start",
+        title: e.data.title,
+        body: e.data.body,
+        due: Number(e.data.at) || Date.now(),
+        use24h: settingsRef.current.use24h,
+      });
+    };
+    navigator.serviceWorker?.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      navigator.serviceWorker?.removeEventListener("message", onMessage);
+    };
   }, []);
 
   useEffect(() => {
@@ -79,6 +95,8 @@ export default function Scheduler() {
             if (t > from && t <= now && !fired.has(ev.key)) due.push(ev);
           }
         }
+        const ev = eveningEvent(tasksRef.current, date, settingsRef.current.eveningTime);
+        if (ev && ev.at.getTime() > from && ev.at.getTime() <= now && !fired.has(ev.key)) due.push(ev);
       }
       if (!due.length) return;
 
@@ -87,15 +105,34 @@ export default function Scheduler() {
       const kept = [...fired].filter((k) => (k.split("|")[1] ?? "") >= yesterday);
       localStorage.setItem(FIRED_KEY, JSON.stringify(kept));
 
-      const latest = due[due.length - 1];
+      // if several are due together, a plan's alarm matters more than the evening list
+      const latest = due.filter((ev) => ev.kind !== "evening").pop() ?? due[due.length - 1];
       const task = tasksRef.current.find((t) => t.id === latest.taskId);
       const s = settingsRef.current;
       if (s.sound) {
         if (task?.alarm && latest.kind !== "remind") startAlarm(latest.kind, 45, task.sound || s.alarmSound);
         else playPattern(latest.kind, s.alertSound);
       }
-      due.forEach((ev) => void showSystemNotification(ev.title, ev.body, ev.key));
-      setAlerts((a) => [...a, ...due].slice(-5));
+      const onScreen = document.visibilityState === "visible";
+      for (const ev of due) {
+        showAlert({
+          key: ev.key,
+          kind: ev.kind,
+          title: ev.title,
+          body: ev.body,
+          due: ev.at.getTime(),
+          use24h: s.use24h,
+          action:
+            ev.kind === "finish"
+              ? { label: "Mark done", run: () => setDoneRef.current(ev.taskId, ev.date, true) }
+              : ev.kind === "evening"
+                ? { label: "See them", run: () => window.dispatchEvent(new Event(OPEN_NOTIFICATIONS)) }
+                : undefined,
+        });
+        // the browser's own notification only when a toast can't be seen: another tab or app is in front
+        if (onScreen) void clearSystemNotification(ev.key);
+        else void showSystemNotification(ev.title, `${arrivalTime(now, ev.at.getTime(), s.use24h)} · ${ev.body}`, ev.key);
+      }
     };
 
     tick();
@@ -108,52 +145,5 @@ export default function Scheduler() {
     };
   }, [loaded]);
 
-  const dismiss = (key: string) => {
-    ackPush(key); // stop the closed-app alarm repeats for this one too
-    setAlerts((a) => {
-      const next = a.filter((x) => x.key !== key);
-      if (next.length === 0) stopAlarm();
-      return next;
-    });
-  };
-
-  if (!alerts.length) return null;
-
-  return (
-    <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-60 flex max-h-[70vh] flex-col gap-2 overflow-y-auto sm:left-auto sm:right-4 sm:bottom-4 sm:w-96">
-      {alerts.map((a) => {
-        const style = KIND_STYLE[a.kind];
-        return (
-          <div key={a.key} className="card p-4 shadow-xl ring-2 ring-sky-400">
-            <div className="flex items-start gap-3">
-              <span className={`chip shrink-0 ${style.cls}`}>
-                <Icon name={a.kind === "break" ? "coffee" : "bell"} className="h-3.5 w-3.5" />
-                {style.label}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-bold text-black">{a.title}</p>
-                <p className="text-sm text-black/70">{a.body}</p>
-              </div>
-            </div>
-            <div className="mt-3 flex justify-end gap-2">
-              {a.kind === "finish" && (
-                <button
-                  className="btn btn-soft"
-                  onClick={() => {
-                    toggleDone(a.taskId, a.date);
-                    dismiss(a.key);
-                  }}
-                >
-                  <Icon name="check" /> Mark done
-                </button>
-              )}
-              <button className="btn btn-primary" onClick={() => dismiss(a.key)}>
-                {a.kind === "remind" ? "OK" : "Stop alarm"}
-              </button>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
+  return null;
 }

@@ -37,7 +37,7 @@ const POLL_MS = 20_000; // how often to look for changes made on your other devi
 
 type CloudDoc = { json: string | null; updatedAt: number };
 
-const isEmpty = (d: Data) => !d.goals.length && !d.targets.length && !d.tasks.length;
+const isEmpty = (d: Data) => !d.goals.length && !d.targets.length && !d.tasks.length && !d.notes.length;
 const serialize = (d: Data) => JSON.stringify(normalize(d));
 
 class ApiError extends Error {

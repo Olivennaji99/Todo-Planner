@@ -24,6 +24,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { name: "Today", short_name: "Day", url: "/", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
       { name: "This week", short_name: "Week", url: "/week", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
       { name: "This month", short_name: "Month", url: "/month", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
+      { name: "Notepad", short_name: "Notes", url: "/notes", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
       { name: "Alarm sounds & settings", short_name: "Settings", url: "/settings" },
     ],
   };

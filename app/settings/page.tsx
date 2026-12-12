@@ -2,11 +2,14 @@
 import { useRef } from "react";
 import AccountSection from "@/components/AccountSection";
 import { InstallSteps, useInstall } from "@/components/InstallApp";
+import { toast } from "sonner";
 import ClosedAlarms from "@/components/ClosedAlarms";
+import { showAlert } from "@/components/Toasts";
 import { useNotificationStatus } from "@/components/NotificationBanner";
 import { SoundList } from "@/components/SoundPicker";
 import { Icon, Loading } from "@/components/ui";
-import { showSystemNotification, startAlarm, stopAlarm } from "@/lib/alerts";
+import { clearAlerts } from "@/lib/alert-log";
+import { startAlarm, stopAlarm } from "@/lib/alerts";
 import { toKey } from "@/lib/date";
 import { download } from "@/lib/ics";
 import { useCloud } from "@/lib/cloud";
@@ -98,7 +101,14 @@ export default function SettingsPage() {
             className="btn btn-soft"
             onClick={() => {
               startAlarm("start", 6, data.settings.alarmSound);
-              void showSystemNotification("Test: time to start", "This is how SkyPlan alerts you.", "test");
+              showAlert({
+                key: `try|${Date.now()}`,
+                kind: "start",
+                title: "Test: time to start",
+                body: "This is how SkyPlan alerts you.",
+                due: Date.now(),
+                use24h: data.settings.use24h,
+              });
             }}
           >
             Test start alarm
@@ -122,6 +132,19 @@ export default function SettingsPage() {
           />
           Play alarm sounds
         </label>
+        <div>
+          <label className="label" htmlFor="s-evening">Evening check-in</label>
+          <input
+            id="s-evening"
+            type="time"
+            className="input max-w-40"
+            value={data.settings.eveningTime}
+            onChange={(e) => e.target.value && updateSettings({ eveningTime: e.target.value })}
+          />
+          <p className="mt-1 text-xs text-black/60">
+            At this time every day you&apos;re told which plans weren&apos;t finished. They&apos;re listed under the bell at the top.
+          </p>
+        </div>
         <ClosedAlarms />
       </section>
 
@@ -160,8 +183,8 @@ export default function SettingsPage() {
         <h2 className="font-extrabold text-black">Your data</h2>
         <p className="text-sm text-black/70">
           {cloud.user
-            ? "Plans are saved in this browser and in your Google account. You can also export a backup file."
-            : "Plans are saved in this browser automatically. Log in to see them on your other devices, or export a backup."}
+            ? "Plans and notes are saved in this browser and in your account. You can also export a backup file."
+            : "Plans and notes are saved in this browser automatically. Log in to see them on your other devices, or export a backup."}
         </p>
         <div className="flex flex-wrap gap-2">
           <button
@@ -184,9 +207,9 @@ export default function SettingsPage() {
               try {
                 const parsed = JSON.parse(await f.text()) as Data;
                 if (!Array.isArray(parsed.tasks)) throw new Error();
-                if (confirm("Replace your current plans with this backup?")) replaceAll(parsed);
+                if (confirm("Replace your current plans and notes with this backup?")) replaceAll(parsed);
               } catch {
-                alert("That file isn't a SkyPlan backup.");
+                toast.error("That file isn't a SkyPlan backup.");
               }
               e.target.value = "";
             }}
@@ -194,8 +217,11 @@ export default function SettingsPage() {
           <button
             className="btn btn-danger"
             onClick={() =>
-              confirm("Delete ALL goals, targets and plans? This can't be undone.") &&
-              replaceAll({ goals: [], targets: [], tasks: [], settings: data.settings })
+              {
+                if (!confirm("Delete ALL goals, targets, plans, notepad pages and alarm history? This can't be undone.")) return;
+                replaceAll({ goals: [], targets: [], tasks: [], settings: data.settings, read: [], notes: [] });
+                void clearAlerts();
+              }
             }
           >
             Clear everything

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AccountButton from "./AccountButton";
 import InstallButton from "./InstallApp";
+import NotificationBox from "./NotificationBox";
 import ThemeToggle from "./ThemeToggle";
 import { Icon } from "./ui";
 
@@ -10,6 +11,7 @@ const LINKS = [
   { href: "/", label: "Day", icon: "clock" },
   { href: "/week", label: "Week", icon: "calendar" },
   { href: "/month", label: "Month", icon: "target" },
+  { href: "/notes", label: "Notes", icon: "note" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
 
@@ -24,7 +26,7 @@ export default function Nav() {
           <Link href="/" className="flex shrink-0 items-center gap-2 text-lg font-extrabold tracking-tight">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-sky-500">✓</span>
             {/* phones: the name sits here because the tabs are at the bottom */}
-            <span className="sm:hidden md:inline">SkyPlan</span>
+            <span className="hidden min-[360px]:inline sm:hidden md:inline">SkyPlan</span>
           </Link>
 
           {/* Tablet & computer: tabs in the top bar */}
@@ -36,7 +38,7 @@ export default function Nav() {
                   key={l.href}
                   href={l.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-xl px-3 py-1.5 text-sm font-semibold transition ${
+                  className={`rounded-xl px-2.5 py-1.5 text-sm md:px-3 font-semibold transition ${
                     active ? "bg-surface text-black shadow-sm" : "text-white hover:bg-white/15"
                   }`}
                 >
@@ -48,6 +50,7 @@ export default function Nav() {
 
           <div className="flex shrink-0 items-center gap-1">
             <InstallButton />
+            <NotificationBox />
             <ThemeToggle />
             <AccountButton />
           </div>
@@ -59,7 +62,7 @@ export default function Nav() {
         className="app-tabs fixed inset-x-0 bottom-0 z-40 border-t border-sky-100 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
         aria-label="Main"
       >
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {LINKS.map((l) => {
             const active = isActive(path, l.href);
             return (

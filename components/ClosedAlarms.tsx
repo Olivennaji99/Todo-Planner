@@ -1,6 +1,8 @@
 "use client";
-import { useState } from "react";
-import { sendTestPush, turnOffPush, turnOnPush, usePushState, type PushState } from "@/lib/push";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { pushStatus, sendTestPush, turnOffPush, turnOnPush, uploadSchedule, usePushState, type PushState, type PushStatus } from "@/lib/push";
+import { usePlanner } from "@/lib/store";
 import { Icon } from "./ui";
 
 const TEXT: Record<PushState, string> = {
@@ -14,15 +16,54 @@ const TEXT: Record<PushState, string> = {
   "not-ready": "Not switched on for this site yet (the site owner needs to connect Upstash QStash; see README).",
 };
 
+const when = (ms: number) =>
+  new Date(ms).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit", second: "2-digit" });
+
+/** What was sent and when it arrived, so a missing alarm can be explained */
+function Status() {
+  const [s, setS] = useState<PushStatus | null>(null);
+  useEffect(() => {
+    const load = () => void pushStatus().then(setS);
+    load();
+    const id = setInterval(load, 10_000);
+    return () => clearInterval(id);
+  }, []);
+  if (!s) return null;
+  const arrived = s.last && s.receivedAt && s.receivedAt >= s.last.sentAt - 5000 ? s.receivedAt : null;
+  const late = arrived && s.last ? arrived - s.last.sentAt > 60_000 : false;
+  return (
+    <dl className="space-y-1 text-xs break-words text-black/70">
+      <div>
+        <dt className="inline font-bold text-black">Next alarm: </dt>
+        <dd className="inline">{s.next ? `${s.next.title}, ${when(s.next.at)}` : "nothing planned in the next 7 days"}</dd>
+      </div>
+      {s.last && (
+        <div>
+          <dt className="inline font-bold text-black">Last alarm: </dt>
+          <dd className="inline">
+            {s.last.title}.{" "}
+            {!s.last.ok
+              ? `Could not be sent (${when(s.last.sentAt)}).`
+              : arrived
+                ? `Sent ${when(s.last.sentAt)}, reached this device ${when(arrived)}.`
+                : `Sent ${when(s.last.sentAt)}, not received by this device yet.`}
+            {late &&
+              " It arrived late: your device is holding SkyPlan's notifications back. Set battery use for SkyPlan and your browser to Unrestricted."}
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
 /** Settings: alarms and reminders while the app is closed */
 export default function ClosedAlarms() {
   const { state, refresh } = usePushState();
+  const { data } = usePlanner();
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
-    setNote("");
     try {
       await fn();
     } finally {
@@ -56,14 +97,17 @@ export default function ClosedAlarms() {
             disabled={busy}
             onClick={() =>
               run(async () => {
-                const err = await sendTestPush();
-                setNote(err ?? "Test alarm on its way in 1 minute. Close SkyPlan now to check that it rings.");
+                // make sure the server knows this device before asking it for a test
+                const ready = await uploadSchedule(data.tasks, data.settings.eveningTime).catch(() => false);
+                const err = ready ? await sendTestPush() : "Couldn't reach the server. Check your internet and try again.";
+                if (err) toast.error(err);
+                else toast.success("Test alarm on its way in 1 minute. Close SkyPlan now to check that it rings.", { duration: 8000 });
               })
             }
           >
             Send a test alarm in 1 minute
           </button>
-          {note && <p className="text-xs font-semibold text-sky-600">{note}</p>}
+          <Status />
           <p className="text-xs leading-relaxed text-black/60">
             When closed, SkyPlan uses your device&apos;s notification sound and vibration, and repeats an alarm twice, a minute
             apart, until you tap it or tap <b>Stop alarm</b>. Your chosen alarm song plays when SkyPlan is open. Turn this on on

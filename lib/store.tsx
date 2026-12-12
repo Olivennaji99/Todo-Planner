@@ -1,10 +1,11 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { toKey, weekday } from "./date";
+import { addDays, toKey, weekday } from "./date";
+import { DEFAULT_EVENING } from "./missed";
 import { newId, occursOn } from "./plan";
 import { targetOccurrences } from "./progress";
 import { DEFAULT_SOUND } from "./sounds";
-import type { Data, Goal, Override, Settings, Task, WeeklyTarget } from "./types";
+import type { Data, Goal, NotePage, Override, Settings, Task, WeeklyTarget } from "./types";
 
 const STORAGE_KEY = "skyplan-data-v1";
 
@@ -12,7 +13,15 @@ const EMPTY: Data = {
   goals: [],
   targets: [],
   tasks: [],
-  settings: { use24h: false, sound: true, alarmSound: DEFAULT_SOUND, alertSound: DEFAULT_SOUND },
+  settings: {
+    use24h: false,
+    sound: true,
+    alarmSound: DEFAULT_SOUND,
+    alertSound: DEFAULT_SOUND,
+    eveningTime: DEFAULT_EVENING,
+  },
+  read: [],
+  notes: [],
 };
 
 export type EditorRequest = {
@@ -53,6 +62,14 @@ type Ctx = {
   setNotes: (id: string, date: string, notes: string, scope: "day" | "all") => void;
   copyDayTo: (source: string, days: number[], weekly: boolean) => void;
 
+  /** adds an empty notepad page at the end and returns its id */
+  addNote: () => string;
+  updateNote: (id: string, patch: Partial<Pick<NotePage, "title" | "content">>) => void;
+  deleteNote: (id: string) => void;
+
+  /** mark notifications (missed plans) as read */
+  markRead: (keys: string[]) => void;
+
   updateSettings: (patch: Partial<Settings>) => void;
   replaceAll: (d: Data) => void;
 
@@ -73,6 +90,8 @@ export function normalize(raw: Partial<Data> | null): Data {
     targets: raw.targets ?? [],
     tasks: (raw.tasks ?? []).map((t) => ({ ...t, overrides: t.overrides ?? {}, completed: t.completed ?? [] })),
     settings: { ...EMPTY.settings, ...(raw.settings ?? {}) },
+    read: raw.read ?? [],
+    notes: raw.notes ?? [],
   };
 }
 
@@ -255,6 +274,27 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
             };
           }),
         })),
+
+      addNote: () => {
+        const id = newId();
+        const at = Date.now();
+        mutate((d) => ({ ...d, notes: [...d.notes, { id, title: "", content: "", createdAt: at, updatedAt: at }] }));
+        return id;
+      },
+      updateNote: (id, patch) =>
+        mutate((d) => ({
+          ...d,
+          notes: d.notes.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n)),
+        })),
+      deleteNote: (id) => mutate((d) => ({ ...d, notes: d.notes.filter((n) => n.id !== id) })),
+
+      markRead: (keys) =>
+        mutate((d) => {
+          // forget marks for plans too old to be in the box any more
+          const oldest = addDays(toKey(new Date()), -40);
+          const kept = d.read.filter((k) => (k.split("|")[1] ?? "") >= oldest);
+          return { ...d, read: [...new Set([...kept, ...keys])] };
+        }),
 
       updateSettings: (patch) => mutate((d) => ({ ...d, settings: { ...d.settings, ...patch } })),
       replaceAll: (next) => setData(normalize(next)),

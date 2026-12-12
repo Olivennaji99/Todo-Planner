@@ -130,7 +130,8 @@ export function eventsFor(task: Task, date: string): PlanEvent[] {
     title: `Time's up: ${t.title}`,
     body: `Wrap up and mark it done.`,
   });
-  return ev;
+  // The time is part of the key, so a plan moved to a new time rings again even if it already rang today
+  return ev.map((x) => ({ ...x, key: `${x.key}|${x.at.getTime()}` }));
 }
 
 export function defaultTask(date: string, start = "09:00", targetId: string | null = null): Task {

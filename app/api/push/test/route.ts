@@ -1,5 +1,5 @@
 import { fail, json, readBody, sameOrigin, tooManyTries, withStore } from "@/lib/server/auth";
-import { addEvent, ownerOf, subHash } from "@/lib/server/push";
+import { addEvent, ownerOf, siteBase, subHash } from "@/lib/server/push";
 
 /** Sends a test alarm to this device in a minute, so you can close the app and check it rings */
 export async function POST(req: Request) {
@@ -15,7 +15,7 @@ export async function POST(req: Request) {
       store,
       owner,
       { key: `test|${at}`, at, title: "Test alarm from SkyPlan", body: "Closed-app alarms are working. Tap to stop.", alarm: true },
-      new URL(req.url).origin,
+      siteBase(req),
     );
     return json({ ok: true, at });
   });

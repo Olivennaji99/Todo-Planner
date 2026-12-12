@@ -6,6 +6,7 @@ import RepeatEditor from "@/components/RepeatEditor";
 import Scheduler from "@/components/Scheduler";
 import SignInDialog from "@/components/SignInDialog";
 import TaskEditor from "@/components/TaskEditor";
+import Toasts from "@/components/Toasts";
 import { CloudProvider } from "@/lib/cloud";
 import { PlannerProvider } from "@/lib/store";
 import { INSTALL_SCRIPT, THEME_SCRIPT } from "@/lib/theme-script";
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <TaskEditor />
             <RepeatEditor />
             <Scheduler />
+            <Toasts />
             <SignInDialog />
           </CloudProvider>
         </PlannerProvider>

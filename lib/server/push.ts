@@ -40,7 +40,10 @@ const k = {
   sent: (o: string, key: string) => `push:sent:${o}:${key}`,
   ack: (o: string, tag: string) => `push:ack:${o}:${tag}`,
   vapid: "push:vapid",
+  last: (h: string) => `push:last:${h}`,
+  got: (h: string) => `push:got:${h}`,
 };
+const WEEK = 60 * 60 * 24 * 7;
 
 /** send this early so it arrives on time */
 const LEAD = 15_000;
@@ -179,7 +182,9 @@ export async function saveSchedule(store: Store, owner: string, sub: PushSub, ev
 
   const doc = (await getOwner(store, owner)) ?? { subs: {}, events: [], base, updated: 0 };
   doc.subs[h] = sub;
-  doc.events = withRepeats(events);
+  // keep a test alarm that's on its way
+  const tests = doc.events.filter((e) => e.key.startsWith("test|") && e.at > Date.now());
+  doc.events = [...withRepeats(events), ...tests].sort((a, b) => a.at - b.at);
   doc.base = base;
   doc.updated = Date.now();
   await putOwner(store, owner, doc);
@@ -233,19 +238,60 @@ async function sendTo(store: Store, owner: string, doc: OwnerDoc, e: PushEvent) 
   const payload = JSON.stringify({ title: e.title, body: e.body, tag: e.tag ?? e.key, alarm: e.alarm, again: e.again ?? 0, at: e.at });
   await Promise.all(
     Object.entries(doc.subs).map(async ([h, sub]) => {
-      try {
-        await webpush.sendNotification(sub, payload, {
-          vapidDetails: { subject: doc.base.startsWith("https://") ? doc.base : "mailto:alarms@skyplan.app", ...keys },
-          TTL: 10 * 60,
-          urgency: "high",
-        });
-      } catch (err) {
-        const code = (err as { statusCode?: number }).statusCode;
-        if (code === 404 || code === 410) await removeSub(store, owner, h); // the device unsubscribed or reinstalled
-        else console.error("push failed", code, (err as Error).message);
+      // a brief network problem shouldn't lose an alarm: try up to 3 times
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const res = await webpush.sendNotification(sub, payload, {
+            vapidDetails: { subject: doc.base.startsWith("https://") ? doc.base : "mailto:alarms@skyplan.app", ...keys },
+            TTL: 10 * 60,
+            urgency: "high",
+            timeout: 8000,
+          });
+          return void (await noteSent(store, h, e, res.statusCode));
+        } catch (err) {
+          const code = (err as { statusCode?: number }).statusCode;
+          console.error(`push failed (try ${attempt})`, code ?? "no answer", (err as Error).message);
+          const temporary = !code || code === 429 || code >= 500;
+          if (temporary && attempt < 3) {
+            await new Promise((r) => setTimeout(r, attempt * 1500));
+            continue;
+          }
+          await noteSent(store, h, e, code ?? 0);
+          if (code === 404 || code === 410) await removeSub(store, owner, h); // the device unsubscribed or reinstalled
+          return;
+        }
       }
     }),
   );
+}
+
+/** Remembers the last alarm sent to a device, for the status in Settings */
+const noteSent = (store: Store, h: string, e: PushEvent, code: number) =>
+  store.set(k.last(h), JSON.stringify({ title: e.title, sentAt: Date.now(), ok: code >= 200 && code < 300 }), { ex: WEEK });
+
+/** The device tells us when a notification really arrived */
+export const noteReceived = (store: Store, endpoint: string) =>
+  store.set(k.got(subHash(endpoint)), String(Date.now()), { ex: WEEK });
+
+export type PushStatus = {
+  next: { title: string; at: number } | null;
+  last: { title: string; sentAt: number; ok: boolean } | null;
+  receivedAt: number | null;
+};
+
+/** What the server knows about this device's alarms */
+export async function deviceStatus(store: Store, endpoint: string): Promise<PushStatus> {
+  const h = subHash(endpoint);
+  const owner = await store.get(k.subOwner(h));
+  const doc = owner ? await getOwner(store, owner) : null;
+  const next = doc?.events.find((e) => e.at > Date.now() && !e.again);
+  const last = await store.get(k.last(h));
+  const got = await store.get(k.got(h));
+  return {
+    next: next ? { title: next.title, at: next.at } : null,
+    last: last ? JSON.parse(last) : null,
+    receivedAt: got ? Number(got) : null,
+  };
 }
 
 /** Sends everything that's due now, then sets the next wake-up. Returns how many were sent. */
@@ -273,10 +319,17 @@ export async function wake(store: Store, base: string): Promise<number> {
       else await store.zadd(DUE, next, owner);
     }
   }
-  const soonest = await store.zmin(DUE);
+  // clear first, then look: a plan saved in between then books its own wake-up instead of being missed
   await store.del(WAKE_AT);
+  const soonest = await store.zmin(DUE);
   if (soonest !== null) await ensureWake(store, base, Math.max(soonest, Date.now() + LEAD + 1000));
   return sent;
+}
+
+/** The address QStash calls back. Always the main site: Vercel's per-deployment addresses can be behind a login. */
+export function siteBase(req: Request) {
+  const main = process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return main ? `https://${main}` : new URL(req.url).origin;
 }
 
 /** Checks a push subscription sent by a browser */

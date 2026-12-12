@@ -104,3 +104,135 @@ input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
 }
+
+/* ---------- Notepad pages ---------- */
+.notepad {
+  min-height: 45vh;
+  outline: none;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.notepad > * + * {
+  margin-top: 0.6em;
+}
+.notepad h1,
+.notepad h2,
+.notepad h3 {
+  font-weight: 800;
+  line-height: 1.25;
+}
+.notepad h1 {
+  font-size: 1.75rem;
+}
+.notepad h2 {
+  font-size: 1.375rem;
+}
+.notepad h3 {
+  font-size: 1.125rem;
+}
+.notepad ul:not([data-type="taskList"]) {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+.notepad ol {
+  list-style: decimal;
+  padding-left: 1.75rem;
+}
+.notepad ul[data-type="taskList"] li {
+  display: flex;
+  gap: 0.6rem;
+}
+.notepad ul[data-type="taskList"] li > label {
+  flex: none;
+}
+.notepad ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+}
+.notepad ul[data-type="taskList"] input {
+  width: 1.1rem;
+  height: 1.1rem;
+  vertical-align: -0.15rem;
+  accent-color: var(--color-sky-500);
+}
+.notepad li[data-checked="true"] > div > p {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.notepad blockquote {
+  border-left: 4px solid var(--color-sky-300);
+  padding-left: 1rem;
+}
+.notepad a {
+  color: var(--color-sky-600);
+  text-decoration: underline;
+}
+.notepad hr {
+  border-top: 2px solid var(--color-sky-200);
+  margin-block: 1.25em;
+}
+.notepad pre,
+.notepad code {
+  background: var(--color-sky-50);
+  border-radius: 0.4rem;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9em;
+}
+.notepad pre {
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+.notepad mark {
+  /* highlights are pale in both modes, so the words on them stay dark */
+  color: #111827;
+  border-radius: 0.2rem;
+  padding-inline: 0.1em;
+}
+.notepad p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  opacity: 0.45;
+  pointer-events: none;
+}
+/* wide tables scroll sideways inside the page */
+.notepad .tableWrapper {
+  overflow-x: auto;
+}
+.notepad table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.notepad th,
+.notepad td {
+  position: relative;
+  min-width: 5rem;
+  border: 1px solid var(--color-sky-300);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.notepad th {
+  background: var(--color-sky-100);
+  font-weight: 700;
+}
+.notepad .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(14 165 233 / 0.2);
+  pointer-events: none;
+}
+.notepad .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  width: 4px;
+  background: var(--color-sky-500);
+  pointer-events: none;
+}
+.notepad.resize-cursor {
+  cursor: col-resize;
+}

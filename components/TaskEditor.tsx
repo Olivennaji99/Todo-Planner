@@ -1,9 +1,11 @@
 "use client";
-import { useMemo, useState } from "react";
-import { fmtDateLong, fmtWeekRange, weekday, weekStart } from "@/lib/date";
+import { useMemo, useRef, useState } from "react";
+import { findClashes, type Clash } from "@/lib/clash";
+import { fmtDateLong, fmtTime, fmtWeekRange, weekday, weekStart } from "@/lib/date";
 import { defaultTask, instance, isRepeating, repeatSummary } from "@/lib/plan";
 import { usePlanner, type EditorRequest } from "@/lib/store";
 import type { Task } from "@/lib/types";
+import ClashDialog from "./ClashDialog";
 import { RepeatFields, ruleToValue, valueToRule, type RepeatValue } from "./RepeatFields";
 import { SoundSelect } from "./SoundPicker";
 import { Modal } from "./ui";
@@ -22,7 +24,7 @@ export default function TaskEditor() {
 }
 
 function EditorForm({ req, onClose }: { req: EditorRequest; onClose: () => void }) {
-  const { data, saveTask, deleteTask, setOverride } = usePlanner();
+  const { data, today, saveTask, deleteTask, setOverride } = usePlanner();
   const existing = req.taskId ? data.tasks.find((t) => t.id === req.taskId) : undefined;
   const base: Task = existing ?? defaultTask(req.date, req.start, req.targetId ?? null);
   const repeating = existing ? isRepeating(existing) : false;
@@ -46,6 +48,8 @@ function EditorForm({ req, onClose }: { req: EditorRequest; onClose: () => void 
   const [alarm, setAlarm] = useState(base.alarm);
   const [sound, setSound] = useState(base.sound ?? "");
   const [error, setError] = useState("");
+  const [clash, setClash] = useState<Clash[] | null>(null); // the "time already taken" popup
+  const startInput = useRef<HTMLInputElement>(null);
 
   const switchScope = (s: "all" | "day") => {
     if (!existing) return;
@@ -62,11 +66,27 @@ function EditorForm({ req, onClose }: { req: EditorRequest; onClose: () => void 
   const goalTitle = (id: string) => data.goals.find((g) => g.id === id)?.title ?? "Goal";
   const dayOnly = scope === "day" && repeating;
 
-  const save = () => {
+  /** The plan with the times, date and repeat that are on screen now */
+  const planned: Task =
+    dayOnly && existing
+      ? { ...existing, overrides: { ...existing.overrides, [req.date]: { ...existing.overrides[req.date], start, end } } }
+      : { ...base, date, start, end, repeat: { ...valueToRule(repeat), label: "" } };
+  // editing only the title or write-up of a plan that already overlaps shouldn't ask again
+  const when = (t: Task) => JSON.stringify([t.date, t.start, t.end, t.repeat.mode, t.repeat.days, t.repeat.weekly]);
+  const timeChanged = !existing || (dayOnly ? start !== shown.start || end !== shown.end : when(planned) !== when(existing));
+  const clashes =
+    timeChanged && start && end && start !== end
+      ? findClashes(data.tasks, planned, today, dayOnly ? req.date : undefined)
+      : [];
+
+  const save = (anyway = false) => {
     if (!title.trim()) return setError("Give this plan a title.");
+    if (!start || !end) return setError("Choose a start and a finish time.");
     if (start === end) return setError("Start and finish times can't be the same.");
     if (repeat.preset === "custom" && repeat.days.length === 0) return setError("Pick at least one day.");
     if (focus < 0 || brk < 0) return setError("Focus and break minutes can't be negative.");
+    setError("");
+    if (!anyway && clashes.length) return setClash(clashes);
 
     if (dayOnly && existing) {
       setOverride(existing.id, req.date, { title: title.trim(), notes, start, end });
@@ -90,8 +110,18 @@ function EditorForm({ req, onClose }: { req: EditorRequest; onClose: () => void 
     onClose();
   };
 
+  const changeTime = () => {
+    setClash(null);
+    // once the popup has gone: back to the start time
+    setTimeout(() => {
+      startInput.current?.focus();
+      startInput.current?.scrollIntoView({ block: "center" });
+    }, 0);
+  };
+
   return (
-    <Modal open onClose={onClose} title={existing ? "Edit plan" : "New plan"}>
+    <>
+    <Modal open onClose={() => !clash && onClose()} title={existing ? "Edit plan" : "New plan"}>
       <div className="space-y-4">
         {repeating && (
           <div>
@@ -144,7 +174,7 @@ function EditorForm({ req, onClose }: { req: EditorRequest; onClose: () => void 
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="t-start">Start</label>
-            <input id="t-start" type="time" className="input" value={start} onChange={(e) => setStart(e.target.value)} />
+            <input ref={startInput} id="t-start" type="time" className="input" value={start} onChange={(e) => setStart(e.target.value)} />
           </div>
           <div>
             <label className="label" htmlFor="t-end">Finish</label>
@@ -153,6 +183,13 @@ function EditorForm({ req, onClose }: { req: EditorRequest; onClose: () => void 
         </div>
         {end < start && end !== "" && (
           <p className="-mt-2 text-xs text-black/60">Finishes after midnight (next day).</p>
+        )}
+        {clashes.length > 0 && (
+          <p className="-mt-2 text-xs font-semibold break-words text-sky-600" role="status">
+            Already taken by {clashes[0].task.title} ({fmtTime(clashes[0].task.start, data.settings.use24h)} –{" "}
+            {fmtTime(clashes[0].task.end, data.settings.use24h)})
+            {clashes.length > 1 && ` and ${clashes.length - 1} more`}
+          </p>
         )}
 
         {!dayOnly && (
@@ -318,12 +355,21 @@ function EditorForm({ req, onClose }: { req: EditorRequest; onClose: () => void 
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="button" className="btn btn-primary" onClick={save}>
+            <button type="button" className="btn btn-primary" onClick={() => save()}>
               Save plan
             </button>
           </div>
         </div>
       </div>
     </Modal>
+    {clash && (
+      <ClashDialog
+        clashes={clash}
+        use24h={data.settings.use24h}
+        onChangeTime={changeTime}
+        onContinue={() => save(true)}
+      />
+    )}
+    </>
   );
 }
