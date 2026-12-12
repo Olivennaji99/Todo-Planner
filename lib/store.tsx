@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toKey, weekday } from "./date";
 import { newId, occursOn } from "./plan";
+import { targetOccurrences } from "./progress";
 import { DEFAULT_SOUND } from "./sounds";
 import type { Data, Goal, Override, Settings, Task, WeeklyTarget } from "./types";
 
@@ -42,6 +43,14 @@ type Ctx = {
   deleteTask: (id: string) => void;
   setOverride: (id: string, date: string, patch: Override | null) => void;
   toggleDone: (id: string, date: string) => void;
+  /** tick / untick one day of a plan */
+  setTaskDone: (id: string, date: string, done: boolean) => void;
+  /** tick / untick a weekly target: ticks all its daily plans that week (or the target itself if none are linked) */
+  setTargetDone: (id: string, done: boolean) => void;
+  /** tick / untick a monthly goal: ticks all its weekly targets (or the goal itself if it has none) */
+  setGoalDone: (id: string, done: boolean) => void;
+  /** change a plan's write-up, for just this day or every day it repeats */
+  setNotes: (id: string, date: string, notes: string, scope: "day" | "all") => void;
   copyDayTo: (source: string, days: number[], weekly: boolean) => void;
 
   updateSettings: (patch: Partial<Settings>) => void;
@@ -65,6 +74,30 @@ export function normalize(raw: Partial<Data> | null): Data {
     tasks: (raw.tasks ?? []).map((t) => ({ ...t, overrides: t.overrides ?? {}, completed: t.completed ?? [] })),
     settings: { ...EMPTY.settings, ...(raw.settings ?? {}) },
   };
+}
+
+/** Ticks or unticks the given (plan, day) pairs */
+function withDone(d: Data, pairs: [string, string][], done: boolean): Data {
+  const byTask = new Map<string, string[]>();
+  for (const [id, date] of pairs) byTask.set(id, [...(byTask.get(id) ?? []), date]);
+  return {
+    ...d,
+    tasks: d.tasks.map((t) => {
+      const dates = byTask.get(t.id);
+      if (!dates) return t;
+      const set = new Set(t.completed);
+      dates.forEach((x) => (done ? set.add(x) : set.delete(x)));
+      return { ...t, completed: [...set] };
+    }),
+  };
+}
+
+function targetDone(d: Data, id: string, done: boolean): Data {
+  const target = d.targets.find((t) => t.id === id);
+  if (!target) return d;
+  const occ = targetOccurrences(target, d.tasks);
+  if (!occ.length) return { ...d, targets: d.targets.map((t) => (t.id === id ? { ...t, done } : t)) };
+  return withDone(d, occ.map((o) => [o.task.id, o.date]), done);
 }
 
 export function PlannerProvider({ children }: { children: ReactNode }) {
@@ -182,6 +215,31 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
                     : [...t.completed, date],
                 },
           ),
+        })),
+      setTaskDone: (id, date, done) => mutate((d) => withDone(d, [[id, date]], done)),
+      setTargetDone: (id, done) => mutate((d) => targetDone(d, id, done)),
+      setGoalDone: (id, done) =>
+        mutate((d) => {
+          const mine = d.targets.filter((t) => t.goalId === id);
+          if (!mine.length) return { ...d, goals: d.goals.map((g) => (g.id === id ? { ...g, done } : g)) };
+          return mine.reduce((acc, t) => targetDone(acc, t.id, done), d);
+        }),
+      setNotes: (id, date, notes, scope) =>
+        mutate((d) => ({
+          ...d,
+          tasks: d.tasks.map((t) => {
+            if (t.id !== id) return t;
+            if (scope === "all") {
+              const overrides = { ...t.overrides };
+              if (overrides[date]) {
+                const { notes: _n, ...rest } = overrides[date];
+                void _n;
+                overrides[date] = rest;
+              }
+              return { ...t, notes, overrides };
+            }
+            return { ...t, overrides: { ...t.overrides, [date]: { ...t.overrides[date], notes } } };
+          }),
         })),
       copyDayTo: (source, days, weekly) =>
         mutate((d) => ({

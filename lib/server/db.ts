@@ -15,6 +15,13 @@ export interface Store {
   del(key: string): Promise<void>;
   /** adds 1 and returns the new value; the key expires after ex seconds (set on first use) */
   incr(key: string, ex: number): Promise<number>;
+  /** sorted set: add or move a member to a score */
+  zadd(key: string, score: number, member: string): Promise<void>;
+  zrem(key: string, member: string): Promise<void>;
+  /** members with score <= max, lowest first */
+  zupto(key: string, max: number, limit?: number): Promise<string[]>;
+  /** lowest score in the set, or null when empty */
+  zmin(key: string): Promise<number | null>;
 }
 
 /** Finds the database setting even if Vercel added a custom prefix when connecting it (e.g. STORAGE_KV_REST_API_URL) */
@@ -56,6 +63,13 @@ const redisStore: Store = {
     const n = await redis<number>("INCR", key);
     if (n === 1) await redis("EXPIRE", key, ex);
     return n;
+  },
+  zadd: async (key, score, member) => void (await redis("ZADD", key, score, member)),
+  zrem: async (key, member) => void (await redis("ZREM", key, member)),
+  zupto: (key, max, limit = 200) => redis<string[]>("ZRANGE", key, "-inf", max, "BYSCORE", "LIMIT", 0, limit),
+  async zmin(key) {
+    const r = await redis<string[]>("ZRANGE", key, 0, 0, "WITHSCORES");
+    return r.length ? Number(r[1]) : null;
   },
 };
 
@@ -106,7 +120,44 @@ const fileStore: Store = {
       r[key] = { v: String(n), exp: r[key]?.exp ?? Date.now() + ex * 1000 };
       return n;
     }, true),
+  zadd: (key, score, member) =>
+    locked((r) => {
+      const z = zset(r, key);
+      z[member] = score;
+      r[key] = { v: JSON.stringify(z) };
+    }, true),
+  zrem: (key, member) =>
+    locked((r) => {
+      const z = zset(r, key);
+      delete z[member];
+      r[key] = { v: JSON.stringify(z) };
+    }, true),
+  zupto: (key, max, limit = 200) =>
+    locked(
+      (r) =>
+        Object.entries(zset(r, key))
+          .filter(([, s]) => s <= max)
+          .sort((a, b) => a[1] - b[1])
+          .slice(0, limit)
+          .map(([m]) => m),
+      false,
+    ),
+  zmin: (key) =>
+    locked((r) => {
+      const scores = Object.values(zset(r, key));
+      return scores.length ? Math.min(...scores) : null;
+    }, false),
 };
+
+function zset(r: Record<string, FileRow>, key: string): Record<string, number> {
+  try {
+    return r[key] ? (JSON.parse(r[key].v) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export { envEnding };
 
 /** null = accounts can't work here yet (a live site with no database connected) */
 export function getStore(): Store | null {

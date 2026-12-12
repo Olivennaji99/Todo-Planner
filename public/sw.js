@@ -1,6 +1,7 @@
 // SkyPlan service worker: lets the installed app open without internet, shows notifications,
-// and brings the app forward when one is tapped.
-const CACHE = "skyplan-v4";
+// rings reminders and alarms sent by the server while the app is closed, and brings the app forward
+// when one is tapped.
+const CACHE = "skyplan-v5";
 const PAGES = ["/", "/week", "/month", "/settings"];
 
 self.addEventListener("install", (event) => {
@@ -67,14 +68,71 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+// A reminder or alarm sent by the server (works while the app and browser window are closed)
+self.addEventListener("push", (event) => {
+  let d = {};
+  try {
+    d = event.data ? event.data.json() : {};
+  } catch {
+    d = { title: "SkyPlan", body: event.data ? event.data.text() : "" };
+  }
+  const tag = d.tag || "skyplan";
+  event.waitUntil(
+    self.registration.getNotifications({ tag }).then((shown) =>
+      self.registration.showNotification(d.again ? `\u23F0 ${d.title}` : d.title || "SkyPlan", {
+        body: d.again ? `${d.body} (reminder ${d.again + 1})` : d.body,
+        tag,
+        // if the open app already showed this one, replace it quietly; alarm repeats always buzz again
+        renotify: !shown.length || Boolean(d.again),
+        requireInteraction: Boolean(d.alarm),
+        silent: false,
+        vibrate: d.alarm ? [600, 200, 600, 200, 600, 200, 1000] : [250, 120, 250],
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        timestamp: d.at || Date.now(),
+        data: { tag, alarm: Boolean(d.alarm) },
+        actions: d.alarm ? [{ action: "stop", title: "Stop alarm" }] : [],
+      }),
+    ),
+  );
+});
+
+/** Stopped an alarm: tell the server not to ring it again */
+function ack(notification) {
+  const data = notification.data || {};
+  if (!data.alarm) return Promise.resolve();
+  return self.registration.pushManager
+    .getSubscription()
+    .then((sub) =>
+      sub
+        ? fetch("/api/push/ack", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: sub.endpoint, tag: data.tag }),
+          })
+        : null,
+    )
+    .catch(() => {});
+}
+
+self.addEventListener("notificationclose", (event) => {
+  event.waitUntil(ack(event.notification));
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const stopOnly = event.action === "stop";
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ("focus" in client) return client.focus();
-      }
-      return self.clients.openWindow("/");
-    }),
+    Promise.all([
+      ack(event.notification),
+      stopOnly
+        ? null
+        : self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+            for (const client of clients) {
+              if ("focus" in client) return client.focus();
+            }
+            return self.clients.openWindow("/");
+          }),
+    ]),
   );
 });

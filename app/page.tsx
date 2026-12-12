@@ -7,10 +7,11 @@ import { FoldAllButton, Icon, Loading, Progress } from "@/components/ui";
 import { addDays, fmtDateLong, weekStart } from "@/lib/date";
 import { span, tasksForDate } from "@/lib/plan";
 import { useFold, useFoldAll } from "@/lib/fold";
+import { pct, targetProgress } from "@/lib/progress";
 import { useNow, usePlanner } from "@/lib/store";
 
 export default function DayPage() {
-  const { data, loaded, today, selectedDate: date, setSelectedDate, openEditor } = usePlanner();
+  const { data, loaded, today, selectedDate: date, setSelectedDate, openEditor, setTargetDone } = usePlanner();
   const now = useNow();
   const tasks = date ? tasksForDate(data.tasks, date) : [];
   const [timelineOpen, toggleTimeline] = useFold("dayview:timeline");
@@ -137,17 +138,43 @@ export default function DayPage() {
                 />
                 <span className="flex-1 text-xs font-bold tracking-wider text-sky-600 uppercase">This week&apos;s targets</span>
                 <span className="text-xs text-black/50">
-                  {weekTargets.filter((t) => t.done).length}/{weekTargets.length}
+                  {weekTargets.filter((t) => targetProgress(t, data.tasks).complete).length}/{weekTargets.length}
                 </span>
               </button>
               {targetsOpen && (
-              <ul id="day-week-targets" className="space-y-1.5 text-sm text-black">
-                {weekTargets.map((t) => (
-                  <li key={t.id} className="flex items-center gap-2">
-                    <span className={`h-2 w-2 rounded-full ${t.done ? "bg-sky-500" : "bg-sky-200"}`} />
-                    <span className={t.done ? "line-through opacity-60" : ""}>{t.title}</span>
-                  </li>
-                ))}
+              <ul id="day-week-targets" className="mt-2 space-y-2.5 text-sm text-black">
+                {weekTargets.map((t) => {
+                  const tp = targetProgress(t, data.tasks);
+                  return (
+                    <li key={t.id} className="flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={tp.complete}
+                        aria-label={`${t.title}: ${tp.complete ? "done" : "not done"}`}
+                        onClick={() => setTargetDone(t.id, !tp.complete)}
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 ${
+                          tp.complete ? "border-sky-500 bg-sky-500 text-white" : "border-sky-300 bg-surface"
+                        }`}
+                      >
+                        {tp.complete && <Icon name="check" className="h-3 w-3" />}
+                      </button>
+                      <span className="min-w-0 flex-1">
+                        <span className={`block break-words ${tp.complete ? "line-through opacity-60" : ""}`}>{t.title}</span>
+                        {tp.auto && (
+                          <span className="mt-1 flex items-center gap-2">
+                            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-sky-100">
+                              <span className="block h-full rounded-full bg-sky-500 transition-all" style={{ width: `${pct(tp) * 100}%` }} />
+                            </span>
+                            <span className="text-xs text-black/50">
+                              {tp.done}/{tp.total}
+                            </span>
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
               )}
             </div>

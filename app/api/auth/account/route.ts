@@ -13,6 +13,7 @@ import {
   tooManyTries,
   withStore,
 } from "@/lib/server/auth";
+import { forgetOwner } from "@/lib/server/push";
 
 /** Change your password (needs the current one) */
 export async function PATCH(req: Request) {
@@ -40,6 +41,7 @@ export async function DELETE(req: Request) {
     if (await tooManyTries(store, `password:${account.id}`)) return fail("Too many tries. Please wait 15 minutes.", 429);
     if (!(await checkPassword(String(body.password ?? ""), account))) return fail("That password isn't right.", 401);
     await store.del(keys.planner(account.id));
+    await forgetOwner(store, `acct:${account.id}`);
     await store.del(keys.idToEmail(account.id));
     await store.del(keys.account(account.email));
     await endSession(store);

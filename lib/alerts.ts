@@ -144,7 +144,9 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   if (!notificationsSupported()) return "unsupported";
   await registerServiceWorker();
   if (Notification.permission === "granted") return "granted";
-  return Notification.requestPermission();
+  const result = await Notification.requestPermission();
+  window.dispatchEvent(new Event("skyplan-push-change")); // lets closed-app alarms switch on
+  return result;
 }
 
 export async function showSystemNotification(title: string, body: string, tag: string) {

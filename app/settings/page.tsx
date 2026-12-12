@@ -2,6 +2,7 @@
 import { useRef } from "react";
 import AccountSection from "@/components/AccountSection";
 import { InstallSteps, useInstall } from "@/components/InstallApp";
+import ClosedAlarms from "@/components/ClosedAlarms";
 import { useNotificationStatus } from "@/components/NotificationBanner";
 import { SoundList } from "@/components/SoundPicker";
 import { Icon, Loading } from "@/components/ui";
@@ -121,12 +122,7 @@ export default function SettingsPage() {
           />
           Play alarm sounds
         </label>
-        <div className="rounded-xl bg-sky-50 p-3 text-xs leading-relaxed text-black/70">
-          <b className="text-black">Good to know:</b> browsers only run alarms while SkyPlan is open (a tab, or the
-          installed app). For best results, install it: on Android/desktop Chrome use “Install app”, on iPhone use
-          Share → Add to Home Screen. For alarms that ring even when the app is fully closed, use{" "}
-          <b>Week → Calendar (.ics)</b> to add your plans, with alarms, to your phone calendar.
-        </div>
+        <ClosedAlarms />
       </section>
 
       <section className="card space-y-3 p-4">

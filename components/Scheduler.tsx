@@ -9,7 +9,9 @@ import {
   stopAlarm,
   unlockAudio,
 } from "@/lib/alerts";
+import { useCloud } from "@/lib/cloud";
 import { eventsFor, occursOn } from "@/lib/plan";
+import { ackPush, usePushSync } from "@/lib/push";
 import { usePlanner } from "@/lib/store";
 import type { EventKind, PlanEvent } from "@/lib/types";
 import { Icon } from "./ui";
@@ -35,6 +37,9 @@ function loadFired(): Set<string> {
 /** Watches the clock and fires reminders, break alerts and alarms */
 export default function Scheduler() {
   const { data, loaded, toggleDone } = usePlanner();
+  const { user } = useCloud();
+  // keep the server's copy of upcoming reminders fresh, for alarms while the app is closed
+  usePushSync(data.tasks, loaded, user?.id ?? null);
   const [alerts, setAlerts] = useState<PlanEvent[]>([]);
   const lastCheck = useRef<number>(0);
   const tasksRef = useRef(data.tasks);
@@ -104,6 +109,7 @@ export default function Scheduler() {
   }, [loaded]);
 
   const dismiss = (key: string) => {
+    ackPush(key); // stop the closed-app alarm repeats for this one too
     setAlerts((a) => {
       const next = a.filter((x) => x.key !== key);
       if (next.length === 0) stopAlarm();

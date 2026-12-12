@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Checkbox, FoldAllButton, FoldButton, Icon, Loading, Progress } from "@/components/ui";
 import { addMonths, fmtMonth, fmtWeekRange, monthOf, weekDays, weeksOfMonth } from "@/lib/date";
 import { useFold, useFoldAll } from "@/lib/fold";
+import { goalProgress, pct, targetProgress } from "@/lib/progress";
 import { usePlanner } from "@/lib/store";
 import type { Goal, WeeklyTarget } from "@/lib/types";
 
@@ -13,7 +14,7 @@ export default function MonthPage() {
   if (!loaded || !selectedDate) return <Loading />;
   const month = monthOf(selectedDate);
   const goals = data.goals.filter((g) => g.month === month).sort((a, b) => a.createdAt - b.createdAt);
-  const goalsDone = goals.filter((g) => g.done).length;
+  const goalsDone = goals.filter((g) => goalProgress(g, data.targets, data.tasks).complete).length;
   return <MonthView month={month} goals={goals} goalsDone={goalsDone} />;
 }
 
@@ -103,14 +104,14 @@ function MonthView({ month, goals, goalsDone }: { month: string; goals: Goal[]; 
 
 function GoalCard({ goal, month }: { goal: Goal; month: string }) {
   const router = useRouter();
-  const { data, today, updateGoal, deleteGoal } = usePlanner();
+  const { data, today, updateGoal, deleteGoal, setGoalDone } = usePlanner();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(goal.title);
   const [desc, setDesc] = useState(goal.description);
   const [open, toggle] = useFold(`goal:${goal.id}`);
 
   const targets = data.targets.filter((t) => t.goalId === goal.id);
-  const done = targets.filter((t) => t.done).length;
+  const gp = goalProgress(goal, data.targets, data.tasks);
   const weeks = weeksOfMonth(month);
   const allWeeks = useFoldAll(weeks.map((ws) => `goal:${goal.id}:${ws}`));
 
@@ -123,7 +124,14 @@ function GoalCard({ goal, month }: { goal: Goal; month: string }) {
   return (
     <article className="card overflow-hidden">
       <div className={`flex items-start gap-3 bg-sky-50 p-4 ${open ? "border-b border-sky-100" : ""}`}>
-        <Checkbox checked={goal.done} onChange={() => updateGoal(goal.id, { done: !goal.done })} label={goal.title} />
+        <Checkbox
+          checked={gp.complete}
+          onChange={() =>
+            (!gp.auto || confirm(gp.complete ? "Untick this goal and all its weekly targets?" : "Tick this goal and all its weekly targets as done?")) &&
+            setGoalDone(goal.id, !gp.complete)
+          }
+          label={goal.title}
+        />
         <div className="min-w-0 flex-1">
           {editing ? (
             <div className="space-y-2">
@@ -146,7 +154,7 @@ function GoalCard({ goal, month }: { goal: Goal; month: string }) {
             </div>
           ) : (
             <button className="block w-full text-left" onClick={() => setEditing(true)} title="Tap to edit">
-              <h2 className={`text-lg font-extrabold text-black ${goal.done ? "line-through opacity-60" : ""}`}>
+              <h2 className={`text-lg font-extrabold text-black ${gp.complete ? "line-through opacity-60" : ""}`}>
                 {goal.title}
               </h2>
               {goal.description && <p className="text-sm whitespace-pre-line text-black/70">{goal.description}</p>}
@@ -154,10 +162,10 @@ function GoalCard({ goal, month }: { goal: Goal; month: string }) {
           )}
           <div className="mt-3 flex items-center gap-3">
             <div className="flex-1">
-              <Progress value={targets.length ? done / targets.length : 0} />
+              <Progress value={gp.auto ? pct(gp) : gp.complete ? 1 : 0} />
             </div>
             <span className="text-xs text-black/60">
-              {done}/{targets.length} weekly targets
+              {gp.auto ? `${gp.done}/${gp.total} weekly targets done` : "No weekly targets yet"}
             </span>
           </div>
         </div>
@@ -223,11 +231,11 @@ function WeekBlock({
   targets: WeeklyTarget[];
   planDate: string;
 }) {
-  const { data, today, addTarget, updateTarget, deleteTarget, openEditor } = usePlanner();
+  const { data, today, addTarget, setTargetDone, deleteTarget, openEditor } = usePlanner();
   const [open, toggle] = useFold(`goal:${goalId}:${ws}`);
   const [draft, setDraft] = useState("");
   const isCurrent = weekDays(ws).includes(today);
-  const done = targets.filter((t) => t.done).length;
+  const done = targets.filter((t) => targetProgress(t, data.tasks).complete).length;
   const id = `goal-${goalId}-${ws}`;
 
   return (
@@ -259,15 +267,22 @@ function WeekBlock({
           {targets.length > 0 && (
             <ul className="mb-2 space-y-1.5">
               {targets.map((t) => {
-                const linked = data.tasks.filter((x) => x.targetId === t.id).length;
+                const tp = targetProgress(t, data.tasks);
                 return (
                   <li key={t.id} className="flex items-center gap-2 rounded-xl bg-surface p-2 ring-1 ring-sky-100">
-                    <Checkbox checked={t.done} onChange={() => updateTarget(t.id, { done: !t.done })} label={t.title} />
-                    <span className={`min-w-0 flex-1 text-sm break-words text-black ${t.done ? "line-through opacity-60" : ""}`}>
-                      {t.title}
-                      {linked > 0 && (
-                        <span className="ml-2 text-xs text-black/50">
-                          {linked} daily plan{linked > 1 ? "s" : ""}
+                    <Checkbox checked={tp.complete} onChange={() => setTargetDone(t.id, !tp.complete)} label={t.title} />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-sm break-words text-black ${tp.complete ? "line-through opacity-60" : ""}`}>
+                        {t.title}
+                      </span>
+                      {tp.auto && (
+                        <span className="mt-1 flex items-center gap-2">
+                          <span className="h-1.5 w-16 overflow-hidden rounded-full bg-sky-100">
+                            <span className="block h-full rounded-full bg-sky-500" style={{ width: `${pct(tp) * 100}%` }} />
+                          </span>
+                          <span className="text-xs text-black/50">
+                            {tp.done}/{tp.total} daily plans done
+                          </span>
                         </span>
                       )}
                     </span>
